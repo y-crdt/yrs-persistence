@@ -12,13 +12,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: checkout code
-        uses: actions/checkout@v2
+        uses: actions/checkout@v7
 
-      - name: install rust toolchain
-        uses: actions-rs/toolchain@v1
-        with:
-          toolchain: stable
-          override: true
+      - name: install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
 
       - name: cargo publish yrs-kvstore
         run: cd yrs-kvstore && cargo publish --all-features --token ${CRATES_TOKEN}

@@ -1,24 +1,23 @@
 [package]
 name = "yrs-lmdb"
-version = "0.3.0"
+version = "0.4.0-rc.0"
 description = "Persistence layer over Yrs documents for LMDB backend"
 license = "MIT"
 authors = ["Bartosz Sypytkowski <b.sypytkowski@gmail.com>"]
 keywords = ["crdt", "yrs", "persistence", "lmdb"]
 edition = "2018"
-homepage = "https://github.com/y-crdt/yrs-persistence"
 repository = "https://github.com/y-crdt/yrs-persistence"
 readme = "./README.md"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
-yrs-kvstore = { version = "0.3", path = "../yrs-kvstore" }
+yrs-kvstore = { version = "0.4.0-rc.0", path = "../yrs-kvstore" }
 lmdb-rs = { version = "0.7.6" }
 
 [dev-dependencies]
-criterion = "0.5"
-tempfile = "3.19"
+criterion = "0.8.2"
+tempfile = "3.27"
 
 [[bench]]
 name = "benches"

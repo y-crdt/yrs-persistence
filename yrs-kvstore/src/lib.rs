@@ -234,7 +234,7 @@ where
         };
         let clock = last_clock + 1;
         let update_key = key_update(oid, clock);
-        self.upsert(&update_key, &update)?;
+        self.upsert(&update_key, update)?;
         Ok(clock)
     }
 
@@ -276,7 +276,7 @@ where
                 if key > &end {
                     break; //TODO: for some reason key range doesn't always work
                 }
-                self.remove(&key)?;
+                self.remove(key)?;
             }
         }
         Ok(())
@@ -353,7 +353,7 @@ where
     }
 }
 
-fn get_oid<'a, DB: DocOps<'a> + ?Sized>(db: &DB, name: &[u8]) -> Result<Option<OID>, Error>
+fn get_oid<'a, DB: DocOps<'a>>(db: &DB, name: &[u8]) -> Result<Option<OID>, Error>
 where
     Error: From<<DB as KVStore<'a>>::Error>,
 {
@@ -368,7 +368,7 @@ where
     }
 }
 
-fn get_or_create_oid<'a, DB: DocOps<'a> + ?Sized>(db: &DB, name: &[u8]) -> Result<OID, Error>
+fn get_or_create_oid<'a, DB: DocOps<'a>>(db: &DB, name: &[u8]) -> Result<OID, Error>
 where
     Error: From<<DB as KVStore<'a>>::Error>,
 {
@@ -386,8 +386,7 @@ where
         */
         let last_oid = if let Some(e) = db.peek_back([V1, KEYSPACE_DOC].as_ref())? {
             let value = e.value();
-            let last_value = OID::from_be_bytes(value.try_into().unwrap());
-            last_value
+            OID::from_be_bytes(value.try_into().unwrap())
         } else {
             0
         };
@@ -398,11 +397,7 @@ where
     }
 }
 
-fn load_doc<'a, DB: DocOps<'a> + ?Sized>(
-    db: &DB,
-    oid: OID,
-    txn: &mut TransactionMut,
-) -> Result<u32, Error>
+fn load_doc<'a, DB: DocOps<'a>>(db: &DB, oid: OID, txn: &mut TransactionMut) -> Result<u32, Error>
 where
     Error: From<<DB as KVStore<'a>>::Error>,
 {
@@ -419,9 +414,8 @@ where
     {
         let update_key_start = key_update(oid, 0);
         let update_key_end = key_update(oid, u32::MAX);
-        let mut iter = db.iter_range(&update_key_start, &update_key_end)?;
-        while let Some(e) = iter.next() {
-            let value = e.value();
+        for entry in db.iter_range(&update_key_start, &update_key_end)? {
+            let value = entry.value();
             let update = Update::decode_v1(value)?;
             txn.apply_update(update)?;
             update_count += 1;
@@ -433,7 +427,7 @@ where
     Ok(update_count)
 }
 
-fn delete_updates<'a, DB: DocOps<'a> + ?Sized>(db: &DB, oid: OID) -> Result<(), Error>
+fn delete_updates<'a, DB: DocOps<'a>>(db: &DB, oid: OID) -> Result<(), Error>
 where
     Error: From<<DB as KVStore<'a>>::Error>,
 {
@@ -443,7 +437,7 @@ where
     Ok(())
 }
 
-fn flush_doc<'a, DB: DocOps<'a> + ?Sized>(
+fn flush_doc<'a, DB: DocOps<'a>>(
     db: &DB,
     oid: OID,
     options: yrs::Options,
@@ -468,7 +462,7 @@ where
     }
 }
 
-fn insert_inner_v1<'a, DB: DocOps<'a> + ?Sized>(
+fn insert_inner_v1<'a, DB: DocOps<'a>>(
     db: &DB,
     oid: OID,
     doc_state_v1: &[u8],

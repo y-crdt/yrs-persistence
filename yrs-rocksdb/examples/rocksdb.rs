@@ -1,4 +1,5 @@
 use rocksdb::TransactionDB;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 use yrs_kvstore::DocOps;
@@ -17,9 +18,9 @@ fn main() {
     let text = doc.get_or_insert_text("text");
 
     // store subsequent updates automatically
-    let _sub = {
+    {
         let db = db.clone();
-        doc.observe_update_v1(move |_, e| {
+        doc.observe_update_v1("server", move |_, e| {
             let txn = RocksDBStore::from(db.transaction());
             let i = txn.push_update(doc_name, &e.update).unwrap();
             if i % 128 == 0 {
@@ -39,7 +40,11 @@ fn main() {
     }
 
     // execute editing trace
-    let ops = read_input("editing-trace.bin");
+    let ops_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .join("editing-trace.bin");
+    let ops = read_input(&ops_path.to_string_lossy());
     let now = Instant::now();
     let ops_count = ops.len();
     for op in ops.iter() {

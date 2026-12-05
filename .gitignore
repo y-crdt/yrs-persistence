@@ -1,3 +1,5 @@
 /target
 Cargo.lock
 .idea/
+insert-doc-rocksdb/
+example-lmdb/

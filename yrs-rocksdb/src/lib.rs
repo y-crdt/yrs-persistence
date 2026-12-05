@@ -77,10 +77,10 @@ impl<'a, DB> From<Transaction<'a, DB>> for RocksDBStore<'a, DB> {
     }
 }
 
-impl<'a, DB> Into<Transaction<'a, DB>> for RocksDBStore<'a, DB> {
+impl<'a, DB> From<RocksDBStore<'a, DB>> for Transaction<'a, DB> {
     #[inline(always)]
-    fn into(self) -> Transaction<'a, DB> {
-        self.0
+    fn from(val: RocksDBStore<'a, DB>) -> Self {
+        val.0
     }
 }
 
@@ -103,6 +103,7 @@ impl<'a, DB> KVStore<'a> for RocksDBStore<'a, DB> {
 
     fn get(&self, key: &[u8]) -> Result<Option<Self::Return>, Self::Error> {
         if let Some(pinned) = self.0.get_pinned(key)? {
+            #[expect(clippy::missing_transmute_annotations)]
             Ok(Some(unsafe { std::mem::transmute(pinned) }))
         } else {
             Ok(None)
@@ -123,10 +124,10 @@ impl<'a, DB> KVStore<'a> for RocksDBStore<'a, DB> {
         let mut opt = ReadOptions::default();
         opt.set_iterate_lower_bound(from);
         opt.set_iterate_upper_bound(to);
-        let mut i = self
+        for res in self
             .0
-            .iterator_opt(IteratorMode::From(from, Direction::Forward), opt);
-        while let Some(res) = i.next() {
+            .iterator_opt(IteratorMode::From(from, Direction::Forward), opt)
+        {
             let (key, _) = res?;
             self.0.delete(key)?;
         }
@@ -141,7 +142,10 @@ impl<'a, DB> KVStore<'a> for RocksDBStore<'a, DB> {
             .0
             .iterator_opt(IteratorMode::From(from, Direction::Forward), opt);
         Ok(RocksDBIter::new(
-            unsafe { std::mem::transmute(raw) },
+            #[expect(clippy::missing_transmute_annotations)]
+            unsafe {
+                std::mem::transmute(raw)
+            },
             to.to_vec(),
         ))
     }
@@ -197,9 +201,9 @@ impl RocksDBEntry {
     }
 }
 
-impl Into<(Box<[u8]>, Box<[u8]>)> for RocksDBEntry {
-    fn into(self) -> (Box<[u8]>, Box<[u8]>) {
-        (self.key, self.value)
+impl From<RocksDBEntry> for (Box<[u8]>, Box<[u8]>) {
+    fn from(val: RocksDBEntry) -> Self {
+        (val.key, val.value)
     }
 }
 
@@ -224,8 +228,7 @@ mod test {
     use tempfile::tempdir;
 
     fn init_env<P: AsRef<Path>>(dir: P) -> TransactionDB {
-        let db = TransactionDB::open_default(dir).unwrap();
-        db
+        TransactionDB::open_default(dir).unwrap()
     }
 
     #[test]
@@ -326,7 +329,7 @@ mod test {
             let text = doc.get_or_insert_text("text");
 
             let db = db.clone();
-            let _sub = doc.observe_update_v1(move |_, u| {
+            let _sub = doc.observe_update_v1("peer-0", move |_, u| {
                 let db_txn = RocksDBStore::from(db.transaction());
                 db_txn.push_update(DOC_NAME, &u.update).unwrap();
                 db_txn.commit().unwrap();
@@ -373,7 +376,7 @@ mod test {
             let doc = Doc::new();
             let text = doc.get_or_insert_text("text");
             let db = db.clone();
-            let _sub = doc.observe_update_v1(move |_, u| {
+            let _sub = doc.observe_update_v1("peer-0", move |_, u| {
                 let db_txn = RocksDBStore::from(db.transaction());
                 db_txn.push_update(DOC_NAME, &u.update).unwrap();
                 db_txn.commit().unwrap();
@@ -405,7 +408,7 @@ mod test {
             let text = doc.get_or_insert_text("text");
 
             let db = db.clone();
-            let _sub = doc.observe_update_v1(move |_, u| {
+            let _sub = doc.observe_update_v1("peer-0", move |_, u| {
                 let db_txn = RocksDBStore::from(db.transaction());
                 db_txn.push_update(DOC_NAME, &u.update).unwrap();
                 db_txn.commit().unwrap();
@@ -531,7 +534,7 @@ mod test {
         {
             let doc = Doc::new();
             let db = db.clone();
-            let _sub = doc.observe_update_v1(move |_, u| {
+            let _sub = doc.observe_update_v1("peer-0", move |_, u| {
                 let db_txn = RocksDBStore::from(db.transaction());
                 db_txn.push_update("C", &u.update).unwrap();
                 db_txn.commit().unwrap();

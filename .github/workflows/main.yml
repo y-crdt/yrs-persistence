@@ -17,15 +17,11 @@ jobs:
         os: [ macos-latest, ubuntu-latest ]
 
     steps:
-
       - name: checkout sources
-        uses: actions/checkout@v2
+        uses: actions/checkout@v7
 
       - name: install Rust toolchain
-        uses: actions-rs/toolchain@v1
-        with:
-          toolchain: stable
-          override: true
+        uses: dtolnay/rust-toolchain@stable
 
       - name: build default
         run: cargo build --verbose --release
@@ -38,7 +34,10 @@ jobs:
         os: [ macos-latest, ubuntu-latest ]
     steps:
       - name: checkout sources
-        uses: actions/checkout@v2
+        uses: actions/checkout@v7
+
+      - name: install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
 
       - name: test
         run: cargo test --release -p yrs-lmdb --lib
@@ -51,7 +50,10 @@ jobs:
         os: [ macos-latest, ubuntu-latest ]
     steps:
       - name: checkout sources
-        uses: actions/checkout@v2
+        uses: actions/checkout@v7
+
+      - name: install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
 
       - name: test
         run: cargo test --release -p yrs-rocksdb --lib

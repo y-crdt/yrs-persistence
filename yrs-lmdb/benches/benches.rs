@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::sync::Arc;
 
 use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion};
@@ -16,7 +17,11 @@ fn bench(c: &mut Criterion) {
 
 fn insert_doc(c: &mut Criterion) {
     let doc = Doc::new();
-    let ops = read_input("editing-trace.bin");
+    let opts_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .join("editing-trace.bin");
+    let ops = read_input(&opts_path.to_string_lossy());
     apply_ops(&doc, ops);
 
     let clean = Cleaner::new("insert-doc-lmdb");
@@ -30,7 +35,7 @@ fn insert_doc(c: &mut Criterion) {
             b.iter(|| {
                 let name = uuid_v4().to_string();
                 let txn = env.new_transaction().unwrap();
-                let db = LmdbStore::from(txn.bind(&handle));
+                let db = LmdbStore::from(txn.bind(handle));
                 db.insert_doc(&name, &doc.transact()).unwrap();
                 txn.commit().unwrap();
             });
@@ -42,7 +47,11 @@ fn updates(c: &mut Criterion) {
     let doc = Doc::new();
     let text = doc.get_or_insert_text("text");
 
-    let ops = read_input("editing-trace.bin");
+    let opts_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .join("editing-trace.bin");
+    let ops = read_input(&opts_path.to_string_lossy());
 
     let clean = Cleaner::new("insert-doc-lmdb");
     let env = Arc::new(init_env(clean.dir()));
@@ -56,12 +65,14 @@ fn updates(c: &mut Criterion) {
                 let env = env.clone();
                 let handle = handle.clone();
                 let name = uuid_v4().to_string();
-                let _sub = doc.observe_update_v1(move |_, e| {
+                let peer = uuid_v4().to_string();
+                doc.observe_update_v1(peer, move |_, e| {
                     let db_txn = env.new_transaction().unwrap();
                     let db = LmdbStore::from(db_txn.bind(&handle));
                     db.push_update(&name, &e.update).unwrap();
                     db_txn.commit().unwrap();
-                });
+                })
+                .unwrap();
 
                 for op in ops.iter() {
                     let mut txn = doc.transact_mut();
@@ -88,7 +99,7 @@ impl Cleaner {
     }
 
     fn cleanup(dir: &str) {
-        if let Err(_) = std::fs::remove_dir_all(dir) {
+        if std::fs::remove_dir_all(dir).is_err() {
             // if dir doesn't exists, ignore
         }
     }
@@ -101,13 +112,12 @@ impl Drop for Cleaner {
 }
 
 fn init_env(dir: &str) -> Environment {
-    let env = Environment::new()
+    Environment::new()
         .autocreate_dir(true)
         .map_size(256 * 1024 * 1024)
         .max_dbs(4)
         .open(dir, 0o777)
-        .unwrap();
-    env
+        .unwrap()
 }
 #[derive(Clone)]
 enum TextOp {
