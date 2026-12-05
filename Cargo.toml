@@ -1,7 +1,7 @@
 [workspace]
 
-members = [
-    "yrs-kvstore",
-    "yrs-lmdb",
-    "yrs-rocksdb",
-]
+members = ["yrs-kvstore", "yrs-lmdb", "yrs-rocksdb"]
+
+[workspace.dependencies]
+yrs = { version = "0.28", features = ["sync"] }
+

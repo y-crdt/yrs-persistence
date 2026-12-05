@@ -104,10 +104,10 @@ impl<'db> From<Database<'db>> for LmdbStore<'db> {
     }
 }
 
-impl<'db> Into<Database<'db>> for LmdbStore<'db> {
+impl<'db> From<LmdbStore<'db>> for Database<'db> {
     #[inline(always)]
-    fn into(self) -> Database<'db> {
-        self.0
+    fn from(val: LmdbStore<'db>) -> Self {
+        val.0
     }
 }
 
@@ -161,6 +161,7 @@ impl<'db> KVStore<'db> for LmdbStore<'db> {
     fn iter_range(&self, from: &[u8], to: &[u8]) -> Result<Self::Cursor, Self::Error> {
         let from = from.to_vec();
         let to = to.to_vec();
+        #[expect(clippy::missing_transmute_annotations)]
         let cursor = unsafe { std::mem::transmute(self.0.keyrange(&from, &to)?) };
         Ok(LmdbRange { from, to, cursor })
     }
@@ -178,7 +179,9 @@ impl<'db> KVStore<'db> for LmdbStore<'db> {
 }
 
 pub struct LmdbRange<'a> {
+    #[expect(unused, reason = "check if this can be retired")]
     from: Vec<u8>,
+    #[expect(unused, reason = "ditto")]
     to: Vec<u8>,
     cursor: CursorIterator<'a, CursorKeyRangeIter<'a>>,
 }
@@ -212,6 +215,7 @@ impl<'a> KVEntry for LmdbEntry<'a> {
     }
 }
 
+#[expect(unused, reason = "check if this can be retired")]
 pub(crate) struct OwnedCursorRange<'a> {
     txn: ReadonlyTransaction<'a>,
     db: Database<'a>,
@@ -221,6 +225,7 @@ pub(crate) struct OwnedCursorRange<'a> {
 }
 
 impl<'a> OwnedCursorRange<'a> {
+    #[expect(unused, reason = "ditto")]
     pub(crate) fn new<const N: usize>(
         txn: ReadonlyTransaction<'a>,
         db: Database<'a>,
@@ -229,6 +234,7 @@ impl<'a> OwnedCursorRange<'a> {
     ) -> Result<Self, Error> {
         let start = start.into();
         let end = end.into();
+        #[expect(clippy::missing_transmute_annotations, reason = "ditto")]
         let cursor = unsafe { std::mem::transmute(db.keyrange(&start, &end)?) };
 
         Ok(OwnedCursorRange {
@@ -240,7 +246,8 @@ impl<'a> OwnedCursorRange<'a> {
         })
     }
 
-    pub(crate) fn db(&self) -> &Database {
+    #[expect(unused, reason = "ditto")]
+    pub(crate) fn db(&self) -> &Database<'_> {
         &self.db
     }
 }
@@ -256,26 +263,25 @@ impl<'a> Iterator for OwnedCursorRange<'a> {
 
 #[cfg(test)]
 mod test {
+    use crate::store::yrs::{Doc, GetString, ReadTxn, Text, Transact};
     use crate::{DocOps, LmdbStore};
     use lmdb_rs::core::DbCreate;
     use lmdb_rs::Environment;
     use std::path::Path;
     use std::sync::Arc;
-    use tempdir::TempDir;
-    use yrs::{Doc, GetString, ReadTxn, Text, Transact};
+    use tempfile::tempdir;
 
     fn init_env<P: AsRef<Path>>(dir: P) -> Environment {
-        let env = Environment::new()
+        Environment::new()
             .autocreate_dir(true)
             .max_dbs(4)
             .open(dir, 0o777)
-            .unwrap();
-        env
+            .unwrap()
     }
 
     #[test]
     fn create_get_remove() {
-        let dir = TempDir::new("lmdb-create_get_remove").unwrap();
+        let dir = tempdir().unwrap();
         let env = init_env(&dir);
         let h = env.create_db("yrs", DbCreate).unwrap();
 
@@ -329,7 +335,7 @@ mod test {
     }
     #[test]
     fn multi_insert() {
-        let dir = TempDir::new("lmdb-multi_insert").unwrap();
+        let dir = tempdir().unwrap();
         let env = init_env(&dir);
         let h = env.create_db("yrs", DbCreate).unwrap();
 
@@ -369,7 +375,7 @@ mod test {
     #[test]
     fn incremental_updates() {
         const DOC_NAME: &str = "doc";
-        let dir = TempDir::new("lmdb-incremental_updates").unwrap();
+        let dir = tempdir().unwrap();
         let env = init_env(&dir);
         let h = env.create_db("yrs", DbCreate).unwrap();
         let env = Arc::new(env);
@@ -382,12 +388,13 @@ mod test {
 
             let env = env.clone();
             let h = h.clone();
-            let _sub = doc.observe_update_v1(move |_, u| {
+            doc.observe_update_v1("peer-0", move |_, u| {
                 let db_txn = env.new_transaction().unwrap();
                 let db = LmdbStore::from(db_txn.bind(&h));
                 db.push_update(DOC_NAME, &u.update).unwrap();
                 db_txn.commit().unwrap();
-            });
+            })
+            .unwrap();
             // generate 3 updates
             text.push(&mut doc.transact_mut(), "a");
             text.push(&mut doc.transact_mut(), "b");
@@ -423,7 +430,7 @@ mod test {
     #[test]
     fn state_vector_updates_only() {
         const DOC_NAME: &str = "doc";
-        let dir = TempDir::new("lmdb-state_vector_updates_only").unwrap();
+        let dir = tempdir().unwrap();
         let env = init_env(&dir);
         let h = env.create_db("yrs", DbCreate).unwrap();
         let env = Arc::new(env);
@@ -435,12 +442,13 @@ mod test {
             let text = doc.get_or_insert_text("text");
             let env = env.clone();
             let h = h.clone();
-            let _sub = doc.observe_update_v1(move |_, u| {
+            doc.observe_update_v1("peer-0", move |_, u| {
                 let db_txn = env.new_transaction().unwrap();
                 let db = LmdbStore::from(db_txn.bind(&h));
                 db.push_update(DOC_NAME, &u.update).unwrap();
                 db_txn.commit().unwrap();
-            });
+            })
+            .unwrap();
             // generate 3 updates
             text.push(&mut doc.transact_mut(), "a");
             text.push(&mut doc.transact_mut(), "b");
@@ -460,7 +468,7 @@ mod test {
     #[test]
     fn state_diff_from_updates() {
         const DOC_NAME: &str = "doc";
-        let dir = TempDir::new("lmdb-state_diff_from_updates").unwrap();
+        let dir = tempdir().unwrap();
         let env = init_env(&dir);
         let h = env.create_db("yrs", DbCreate).unwrap();
         let env = Arc::new(env);
@@ -472,12 +480,13 @@ mod test {
 
             let env = env.clone();
             let h = h.clone();
-            let _sub = doc.observe_update_v1(move |_, u| {
+            doc.observe_update_v1("peer-0", move |_, u| {
                 let db_txn = env.new_transaction().unwrap();
                 let db = LmdbStore::from(db_txn.bind(&h));
                 db.push_update(DOC_NAME, &u.update).unwrap();
                 db_txn.commit().unwrap();
-            });
+            })
+            .unwrap();
 
             // generate 3 updates
             text.push(&mut doc.transact_mut(), "a");
@@ -497,7 +506,7 @@ mod test {
     #[test]
     fn state_diff_from_doc() {
         const DOC_NAME: &str = "doc";
-        let dir = TempDir::new("lmdb-state_diff_from_doc").unwrap();
+        let dir = tempdir().unwrap();
         let env = init_env(&dir);
         let h = env.create_db("yrs", DbCreate).unwrap();
 
@@ -528,7 +537,7 @@ mod test {
     #[test]
     fn doc_meta() {
         const DOC_NAME: &str = "doc";
-        let dir = TempDir::new("lmdb-doc_meta").unwrap();
+        let dir = tempdir().unwrap();
         let env = init_env(&dir);
         let h = env.create_db("yrs", DbCreate).unwrap();
 
@@ -559,7 +568,7 @@ mod test {
 
     #[test]
     fn doc_meta_iter() {
-        let dir = TempDir::new("lmdb-doc_meta_iter").unwrap();
+        let dir = tempdir().unwrap();
         let env = init_env(&dir);
         let h = env.create_db("yrs", DbCreate).unwrap();
         let db_txn = env.new_transaction().unwrap();
@@ -578,7 +587,7 @@ mod test {
 
     #[test]
     fn doc_iter() {
-        let dir = TempDir::new("lmdb-doc_iter").unwrap();
+        let dir = tempdir().unwrap();
         let env = init_env(&dir);
         let h = env.create_db("yrs", DbCreate).unwrap();
         let env = Arc::new(env);
@@ -609,12 +618,13 @@ mod test {
             let doc = Doc::new();
             let env = env.clone();
             let h = h.clone();
-            let _sub = doc.observe_update_v1(move |_, u| {
+            doc.observe_update_v1("peer-0", move |_, u| {
                 let db_txn = env.new_transaction().unwrap();
                 let db = LmdbStore::from(db_txn.bind(&h));
                 db.push_update("C", &u.update).unwrap();
                 db_txn.commit().unwrap();
-            });
+            })
+            .unwrap();
             let text = doc.get_or_insert_text("text");
             let mut txn = doc.transact_mut();
             text.push(&mut txn, "hello world");

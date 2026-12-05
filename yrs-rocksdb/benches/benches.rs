@@ -1,9 +1,10 @@
+use std::path::Path;
 use std::sync::Arc;
 
 use criterion::{criterion_group, criterion_main, BenchmarkId, Criterion};
 use rocksdb::TransactionDB;
-use yrs::encoding::read::{Cursor, Read};
-use yrs::{uuid_v4, Doc, Text, Transact};
+use yrs_rocksdb::store::yrs::encoding::read::{Cursor, Read};
+use yrs_rocksdb::store::yrs::{uuid_v4, Doc, Text, Transact};
 
 use yrs_kvstore::DocOps;
 use yrs_rocksdb::RocksDBStore;
@@ -15,7 +16,11 @@ fn bench(c: &mut Criterion) {
 
 fn insert_doc(c: &mut Criterion) {
     let doc = Doc::new();
-    let ops = read_input("editing-trace.bin");
+    let ops_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .join("editing-trace.bin");
+    let ops = read_input(&ops_path.to_string_lossy());
     apply_ops(&doc, ops);
 
     let clean = Cleaner::new("insert-doc-rocksdb");
@@ -38,10 +43,13 @@ fn insert_doc(c: &mut Criterion) {
 fn updates(c: &mut Criterion) {
     let doc = Doc::new();
     let text = doc.get_or_insert_text("text");
+    let ops_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .join("editing-trace.bin");
+    let ops = read_input(&ops_path.to_string_lossy());
 
-    let ops = read_input("editing-trace.bin");
-
-    let clean = Cleaner::new("insert-doc-lmdb");
+    let clean = Cleaner::new("insert-doc-rocksdb");
     let db = Arc::new(init_env(clean.dir()));
 
     c.bench_with_input(
@@ -51,11 +59,13 @@ fn updates(c: &mut Criterion) {
             b.iter(|| {
                 let db = db.clone();
                 let name = uuid_v4().to_string();
-                let _sub = doc.observe_update_v1(move |_, e| {
+                let peer = uuid_v4().to_string();
+                doc.observe_update_v1(peer, move |_, e| {
                     let db_txn = RocksDBStore::from(db.transaction());
                     db_txn.push_update(&name, &e.update).unwrap();
                     db_txn.commit().unwrap();
-                });
+                })
+                .unwrap();
 
                 for op in ops.iter() {
                     let mut txn = doc.transact_mut();
@@ -82,7 +92,7 @@ impl Cleaner {
     }
 
     fn cleanup(dir: &str) {
-        if let Err(_) = std::fs::remove_dir_all(dir) {
+        if std::fs::remove_dir_all(dir).is_err() {
             // if dir doesn't exists, ignore
         }
     }
@@ -95,8 +105,7 @@ impl Drop for Cleaner {
 }
 
 fn init_env(dir: &str) -> TransactionDB {
-    let db = TransactionDB::open_default(dir).unwrap();
-    db
+    TransactionDB::open_default(dir).unwrap()
 }
 
 #[derive(Clone)]
@@ -118,7 +127,7 @@ fn apply_ops(doc: &Doc, ops: Vec<TextOp>) {
 
 fn read_input(fpath: &str) -> Vec<TextOp> {
     use std::fs::File;
-    use yrs::updates::decoder::DecoderV1;
+    use yrs_rocksdb::store::yrs::updates::decoder::DecoderV1;
 
     let mut f = File::open(fpath).unwrap();
     let mut buf = Vec::new();

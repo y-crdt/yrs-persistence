@@ -1,10 +1,11 @@
 use lmdb_rs::core::DbCreate;
 use lmdb_rs::Environment;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
-use yrs::encoding::read::{Cursor, Read};
-use yrs::{Doc, Text, Transact};
 use yrs_kvstore::DocOps;
+use yrs_lmdb::store::yrs::encoding::read::{Cursor, Read};
+use yrs_lmdb::store::yrs::{Doc, Text, Transact};
 use yrs_lmdb::LmdbStore;
 
 struct Cleaner(&'static str);
@@ -20,7 +21,7 @@ impl Cleaner {
     }
 
     fn cleanup(dir: &str) {
-        if let Err(_) = std::fs::remove_dir_all(dir) {
+        if std::fs::remove_dir_all(dir).is_err() {
             // if dir doesn't exists, ignore
         }
     }
@@ -48,10 +49,10 @@ fn main() {
     let text = doc.get_or_insert_text("text");
 
     // store subsequent updates automatically
-    let _sub = {
+    {
         let env = env.clone();
         let handle = handle.clone();
-        doc.observe_update_v1(move |_, e| {
+        doc.observe_update_v1("server", move |_, e| {
             let txn = env.new_transaction().unwrap();
             let db = LmdbStore::from(txn.bind(&handle));
             let i = db.push_update(doc_name, &e.update).unwrap();
@@ -61,7 +62,7 @@ fn main() {
             }
             txn.commit().unwrap();
         })
-        .unwrap()
+        .unwrap();
     };
 
     {
@@ -73,7 +74,11 @@ fn main() {
     }
 
     // execute editing trace
-    let ops = read_input("editing-trace.bin");
+    let ops_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .join("editing-trace.bin");
+    let ops = read_input(&ops_path.to_string_lossy());
     let ops_count = ops.len();
     let now = Instant::now();
     for op in ops.iter() {
@@ -98,7 +103,7 @@ enum TextOp {
 
 fn read_input(fpath: &str) -> Vec<TextOp> {
     use std::fs::File;
-    use yrs::updates::decoder::DecoderV1;
+    use yrs_lmdb::store::yrs::updates::decoder::DecoderV1;
 
     let mut f = File::open(fpath).unwrap();
     let mut buf = Vec::new();
